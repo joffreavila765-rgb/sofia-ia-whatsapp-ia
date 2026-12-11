@@ -1,0 +1,179 @@
+type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+
+async function callGemini(messages: ChatMessage[], maxTokens: number): Promise<string> {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) throw new Error("Chave Gemini ausente");
+
+  const system = messages
+    .filter(m => m.role === "system")
+    .map(m => m.content)
+    .join("\n");
+
+  const contents = messages
+    .filter(m => m.role !== "system")
+    .map(m => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }]
+    }));
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+        contents,
+        generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 }
+      }),
+      signal: AbortSignal.timeout(30000)
+    }
+  );
+
+  const data: any = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.error?.message || `Gemini HTTP ${response.status}`);
+  }
+
+  const answer = data?.candidates?.[0]?.content?.parts
+    ?.map((part: any) => part.text || "")
+    .join("")
+    .trim();
+
+  if (!answer) throw new Error("Gemini retornou resposta vazia");
+  return answer;
+}
+
+async function callGroq(messages: ChatMessage[], maxTokens: number): Promise<string> {
+  const key = process.env.GROQ_API_KEY?.trim();
+  if (!key) throw new Error("Chave Groq ausente");
+
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${key}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      messages,
+      max_tokens: maxTokens,
+      temperature: 0.7
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+
+  const data: any = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.error?.message || `Groq HTTP ${response.status}`);
+  }
+
+  const answer = data?.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error("Groq retornou resposta vazia");
+  return answer;
+}
+
+async function callAI(messages: ChatMessage[], maxTokens = 500): Promise<string> {
+  try {
+    const answer = await callGemini(messages, maxTokens);
+    console.log("[IA] Resposta gerada pelo Gemini");
+    return answer;
+  } catch (geminiError) {
+    console.error("[IA] Gemini indisponível:", geminiError);
+  }
+
+  try {
+    const answer = await callGroq(messages, maxTokens);
+    console.log("[IA] Resposta gerada pelo Groq (reserva)");
+    return answer;
+  } catch (groqError) {
+    console.error("[IA] Groq indisponível:", groqError);
+    throw new Error("Gemini e Groq indisponíveis");
+  }
+}
+
+export async function generateAIResponse(
+  message: string,
+  phoneNumber = "",
+  contactName?: string
+): Promise<string> {
+  const name = contactName ? `O nome do contato é ${contactName}.` : "";
+
+  return callAI([
+    {
+      role: "system",
+      content: `Você é Sofia, assistente virtual da D.E.D Company.
+Atenda em português brasileiro, com educação, clareza e objetividade.
+Ajude com organização de eventos corporativos, conferências, seminários,
+eventos sociais e gestão de convidados VIP.
+Não invente preços, disponibilidade, endereços ou condições comerciais.
+Quando não souber, informe que a equipe poderá confirmar.
+${name}`
+    },
+    { role: "user", content: message }
+  ], 500);
+}
+
+export async function generateGPTInsights(): Promise<any> {
+  const stats = {
+    total: 47,
+    frios: 12,
+    mornos: 18,
+    quentes: 14,
+    conversoes: 3
+  };
+
+  try {
+    const insight = await callAI([
+      {
+        role: "system",
+        content: "Você é um analista experiente de vendas. Responda em português, com uma recomendação objetiva."
+      },
+      {
+        role: "user",
+        content: `Analise estes dados e dê uma recomendação estratégica em uma frase: ${JSON.stringify(stats)}`
+      }
+    ], 120);
+
+    return { insight, stats };
+  } catch (error) {
+    console.error("[IA] Insights indisponíveis:", error);
+    return {
+      insight: "Não foi possível gerar a análise agora. Tente novamente.",
+      stats
+    };
+  }
+}
+
+export async function processIncomingMessage(
+  message: string,
+  phoneNumber: string,
+  contactName?: string
+): Promise<string> {
+  const lower = message.toLowerCase().trim();
+  const greeting = contactName ? ` ${contactName}` : "";
+
+  if (/^(olá|ola|oi|ei|hey)\b/i.test(lower)) {
+    return `Olá${greeting}! Sou a Sofia, assistente virtual da D.E.D Company. Como posso ajudar você hoje?`;
+  }
+
+  if (/obrigad[ao]/i.test(lower)) {
+    return `Por nada${greeting}! Estou aqui para ajudar.`;
+  }
+
+  if (/^(tchau|até mais|ate mais|até logo|ate logo)\b/i.test(lower)) {
+    return `Até mais${greeting}! Estamos à disposição.`;
+  }
+
+  try {
+    return await generateAIResponse(message, phoneNumber, contactName);
+  } catch {
+    return `Olá${greeting}! Sou a Sofia, assistente virtual da D.E.D Company. No momento estou com uma instabilidade para consultar a IA. Nossa equipe poderá ajudar com informações sobre os eventos e serviços.`;
+  }
+}
