@@ -189,7 +189,9 @@ export async function startWhatsAppConnection(wss: WebSocketServer) {
               } catch (contactError) {
                 log(`Erro ao buscar contato: ${contactError instanceof Error ? contactError.message : 'Unknown error'}`, "warning");
               }
-              
+                            // Privado primeiro: ignora canal e mensagem minha
+              if (msg.key.remoteJid?.endsWith('@newsletter')) return;
+              if (msg.key.fromMe) return;
               // Processar mensagem e gerar resposta
               let aiReply = "Olá! Recebemos sua mensagem. Estamos processando e retornaremos em breve.";
               
