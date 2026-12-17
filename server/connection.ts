@@ -146,6 +146,18 @@ export async function startWhatsAppConnection(wss: WebSocketServer) {
       const messages = m.messages;
       
       for (const msg of messages) {
+        // IGNORAR MENSAGENS DE GRUPOS
+        if (msg.key.remoteJid?.endsWith('@g.us')) {
+          console.log('[WhatsApp] Ignorando mensagem de grupo:', msg.key.remoteJid);
+          continue;
+        }
+        
+        // IGNORAR MENSAGENS DE CANAIS
+        if (msg.key.remoteJid?.endsWith('@newsletter')) {
+          console.log('[WhatsApp] Ignorando mensagem de canal:', msg.key.remoteJid);
+          continue;
+        }
+        
         // Only process new messages from others (not from us)
         if (!msg.key.fromMe && msg.message) {
           try {
@@ -189,9 +201,7 @@ export async function startWhatsAppConnection(wss: WebSocketServer) {
               } catch (contactError) {
                 log(`Erro ao buscar contato: ${contactError instanceof Error ? contactError.message : 'Unknown error'}`, "warning");
               }
-                            // Privado primeiro: ignora canal e mensagem minha
-              if (msg.key.remoteJid?.endsWith('@newsletter')) return;
-              if (msg.key.fromMe) return;
+              
               // Processar mensagem e gerar resposta
               let aiReply = "Olá! Recebemos sua mensagem. Estamos processando e retornaremos em breve.";
               

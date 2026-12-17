@@ -1,0 +1,75 @@
+﻿import express from "express";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const router = express.Router();
+
+router.get("/social/status", (_req, res) => {
+  res.json({
+    instagramConfigured: Boolean(process.env.INSTAGRAM_ACCOUNT_ID),
+    facebookConfigured: Boolean(
+      process.env.META_PAGE_ID && process.env.META_PAGE_ACCESS_TOKEN
+    ),
+    webhookConfigured: Boolean(
+      process.env.META_APP_SECRET && process.env.META_VERIFY_TOKEN
+    ),
+    connected: false
+  });
+});
+
+router.get("/social/meta/webhook", (req, res) => {
+  const mode = req.query["hub.mode"];
+  const token = req.query["hub.verify_token"];
+  const challenge = req.query["hub.challenge"];
+
+  if (
+    mode === "subscribe" &&
+    typeof token === "string" &&
+    token === process.env.META_VERIFY_TOKEN &&
+    process.env.META_VERIFY_TOKEN
+  ) {
+    return res.status(200).send(challenge);
+  }
+
+  return res.sendStatus(403);
+});
+
+router.post("/social/meta/webhook", (req, res) => {
+  const secret = process.env.META_APP_SECRET;
+  const signature = req.header("x-hub-signature-256");
+  const rawBody = (req as any).rawBody as Buffer | undefined;
+
+  if (!secret || !signature || !rawBody) {
+    return res.sendStatus(401);
+  }
+
+  const expected =
+    "sha256=" +
+    createHmac("sha256", secret).update(rawBody).digest("hex");
+
+  const receivedBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+
+  if (
+    receivedBuffer.length !== expectedBuffer.length ||
+    !timingSafeEqual(receivedBuffer, expectedBuffer)
+  ) {
+    return res.sendStatus(401);
+  }
+
+  let event: any;
+
+  try {
+    event = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return res.sendStatus(400);
+  }
+
+  console.log("[META] Evento autenticado recebido:", {
+    object: event.object,
+    entries: Array.isArray(event.entry) ? event.entry.length : 0
+  });
+
+  return res.sendStatus(200);
+});
+
+export default router;

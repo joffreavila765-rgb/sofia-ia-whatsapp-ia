@@ -1,0 +1,46 @@
+﻿import express from "express";
+
+const router = express.Router();
+
+router.get("/social/status", (_req, res) => {
+  res.json({
+    telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+    meta: Boolean(
+      process.env.META_APP_ID &&
+      process.env.META_APP_SECRET &&
+      process.env.META_PAGE_ID &&
+      process.env.META_PAGE_ACCESS_TOKEN &&
+      process.env.INSTAGRAM_ACCOUNT_ID
+    ),
+    connected: false,
+    message: "Credenciais verificadas; conexão ainda não autenticada."
+  });
+});
+
+router.get("/social/meta/webhook", (req, res) => {
+  const mode = req.query["hub.mode"];
+  const token = req.query["hub.verify_token"];
+  const challenge = req.query["hub.challenge"];
+
+  if (
+    mode === "subscribe" &&
+    token &&
+    token === process.env.META_VERIFY_TOKEN
+  ) {
+    return res.status(200).send(challenge);
+  }
+
+  return res.sendStatus(403);
+});
+
+router.post("/social/meta/webhook", express.json(), (req, res) => {
+  console.log("[META WEBHOOK] Evento recebido.");
+  res.sendStatus(200);
+});
+
+router.post("/social/telegram/webhook", express.json(), (req, res) => {
+  console.log("[TELEGRAM WEBHOOK] Evento recebido.");
+  res.sendStatus(200);
+});
+
+export default router;
