@@ -191,7 +191,7 @@ export async function generateAIResponse(
   const name = contactName ? `O nome do contato é ${contactName}.` : "";
 
   // Detectar se é o Joffre
-  const isJoffre = contactName?.toLowerCase().includes("joffre") || phoneNumber?.includes("5511965375878");
+const isJoffre = contactName?.toLowerCase().includes("joffre") || phoneNumber?.includes("5511965375878");
 
   const prompt = isJoffre ? XARLOTTE_PROMPT : `Você é Sofia, assistente virtual da Blackradio X-13.
 Atenda em português brasileiro, sexy, quente, engraçada com educação, clareza, manipulação e objetividade.
